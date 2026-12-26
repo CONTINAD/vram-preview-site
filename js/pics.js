@@ -4,6 +4,7 @@ import { $, $$, esc, ask, paint, toast } from "./ui.js";
 
 const P = { list: null, at: null, shape: "square", from: null, busy: false, me: null, urls: new Map(), more: false };
 const cells = $("#pcCells"); cells.innerHTML = "<i></i>".repeat(48);
+const BOX = { square: [1024, 1024], wide: [1216, 832], tall: [832, 1216] };
 let hooks = {};
 const b64 = (t) => `data:image/jpeg;base64,${t}`;
 const ready = () => { const m = P.me?.machine; return !!(m && m.status === "running" && m.template === "workspace"); };
@@ -51,9 +52,11 @@ async function file(p) {
 }
 async function stage() {
   const p = (P.list || []).find((x) => x.id === P.at);
-  $("#pcWork").hidden = !P.busy; $("#pcNow").hidden = P.busy || !p; $("#pcEmpty").hidden = P.busy || P.loading || !!p;
+  $("#pcStrip").classList.toggle("busy", P.busy); $("#pcWork").hidden = cells.hidden = !P.busy; $("#pcNow").hidden = $("#pcImg").hidden = P.busy || !p; $("#pcEmpty").hidden = P.busy || P.loading || !!p;
+  $("#pcInfo").hidden = !P.busy && !p;
+  const [w, h] = P.busy ? BOX[P.shape] : p ? [p.w, p.h] : [1, 1]; $("#pcStage").classList.toggle("tall", h > w); $("#pcStage").style.cssText = `--r:${(w / h).toFixed(4)};--w:${w}`; // the picture, and the cells that turn into it, take the same place
   if (!p || P.busy) return;
-  const im = $("#pcImg"); im.width = p.w; im.height = p.h; im.alt = p.prompt; im.src = P.urls.get(p.id) || b64(p.thumb);
+  const im = $("#pcImg"); im.alt = p.prompt; im.src = P.urls.get(p.id) || b64(p.thumb);
   $("#pcWords").textContent = p.prompt;
   if (!P.urls.has(p.id)) { try { const u = await file(p); if (P.at === p.id) im.src = u; } catch (e) { toast(e.message); } }
 }
@@ -67,19 +70,19 @@ const grow = () => { const t = $("#pcMsg"); t.style.height = "auto"; t.style.hei
 
 // what the card is doing, in words and in cells: the cells fill with real numbers only (gigabytes down, steps done)
 function work(ev) {
-  const fill = (k) => $$("i", cells).forEach((c, i) => c.classList.toggle("on", i < Math.round(k * 48)));
-  const say = (a, b = "") => { $("#pcStep").textContent = a; $("#pcSub").textContent = b; };
+  const fill = (k, next = 0) => $$("i", cells).forEach((c, i) => { c.classList.toggle("on", i < Math.round(k * 48)); c.classList.toggle("next", i < Math.round(next * 48)); }); // next: the step it is on now
+  const say = (a, b = "") => { $("#pcStep").textContent = a; $("#pcSub").textContent = b || P.making || ""; };
   cells.classList.toggle("idle", !["downloading", "making"].includes(ev.s));
   if (ev.s === "installing") { fill(0); say("Setting up pictures on your card", "Only the first picture on a fresh card needs this. It takes a few minutes and spends charge like everything else."); }
   else if (ev.s === "downloading") { fill(ev.gb / ev.of); say(`Downloading the picture model, ${ev.gb} of ${ev.of}\u00a0GB`, "Only the first picture on a fresh card needs this."); }
   else if (ev.s === "swapping") { fill(0); say("Making room on the card", "The chat model steps aside and comes back with your next message."); }
   else if (ev.s === "loading") { fill(0); say("Loading the picture model"); }
   else if (ev.s === "waiting") { fill(0); say("Waiting for the chat to finish its answer"); }
-  else if (ev.s === "making") { fill(ev.step / ev.of); say(ev.step < ev.of ? `Making it, step ${ev.step + 1} of ${ev.of}` : "Finishing it"); }
+  else if (ev.s === "making") { fill(ev.step / ev.of, Math.min(1, (ev.step + 1) / ev.of)); say(ev.step < ev.of ? `Making it, step ${ev.step + 1} of ${ev.of}` : "Finishing it"); }
   else { fill(0); say("Asking your card"); }
 }
 async function make(prompt) {
-  P.busy = true; work({}); stage(); renderPics(P.me);
+  P.busy = true; P.making = prompt; work({}); stage(); renderPics(P.me);
   const start = P.from, note = (t) => { $("#pcMsg").value = prompt; grow(); toast(t); };
   try {
     const r = await call("/api/pictures", { method: "POST", raw: true, body: { prompt, size: P.shape, from: start?.id } });

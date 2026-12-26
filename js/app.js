@@ -3,9 +3,10 @@ import { call, session, b58, provider, API } from "./api.js";
 import { canPay, payQuote } from "./pay.js";
 import { num } from "./num.js";
 
-import { $, $$, reduce, fmt, big, hm, esc, short, ago, toast, ask, paint, day } from "./ui.js";
+import { $, $$, reduce, fmt, big, hm, esc, short, ago, toast, hush, ask, paint, day } from "./ui.js";
 import { bootKeys, openKeys, renderKeys, forgetKeys } from "./keys.js";
 import { bootPics, openPics, renderPics, forgetPics, showPicture, picGone } from "./pics.js";
+import { setCard, chips, boot, bootNow, wake } from "./card.js";
 import { bootGive, openGive, openGift, lookGift, hasGift, renderGive, forgetGive, strangerGift, giftTitle, giftAgain, giftUrl } from "./gifts.js";
 import { md, youHtml, stepHtml } from "./md.js";
 
@@ -163,12 +164,10 @@ function view() {
 addEventListener("hashchange", () => { fromLink(); view(); carryOn(); });
 
 /* ---------------- dashboard ---------------- */
-const meter = $("#meter");
-meter.innerHTML = "<i></i>".repeat(48);
 const modelLabel = (me, id) => { for (const c of me.cards) { const m = c.models.find((x) => x.id === id); if (m) return m.name; } return id || "-"; };
 function renderGuest(me) {
   const d = me.demo;
-  $("#guestBar").hidden = false; $(".tiles").hidden = true; $("#launch").hidden = true; $("#mach").hidden = true; $("#preLaunch").hidden = true;
+  $("#guestBar").hidden = false; $("#yc").hidden = true; $("#mach").hidden = true; $("#preLaunch").hidden = true;
   $("#gbLeft").textContent = Math.max(0, d.perDay - (d.used || 0));
   const st = !d.on ? "off" : d.status;
   $("#gbState").textContent = { off: "Demo card is off", asleep: "Demo card asleep, wakes when you send", starting: "Waking the demo card", booting: "Waking the demo card", running: "Demo card running" }[st] || "Demo card";
@@ -189,7 +188,7 @@ function renderGuest(me) {
 }
 
 function renderMe(me) {
-  $("#guestBar").hidden = !me.guest; $(".tiles").hidden = !!me.guest;
+  $("#guestBar").hidden = !me.guest; $("#yc").hidden = !!me.guest;
   dashState(me);
   $("#store").textContent = me.storage.bytes > 1e9 ? `${fmt(me.storage.bytes / 1e9, 2)} GB` : `${fmt(me.storage.bytes / 1e6, 1)} MB`;
   if (me.guest) return renderGuest(me);
@@ -198,49 +197,40 @@ function renderMe(me) {
   const hours = me.chargeSeconds / 3600, own = me.tier >= 0 ? me.cards[me.tier] : null;
   const ownH = own ? own.hours : hours; // charge is counted in 24 GB card-hours; bigger cards spend it faster
   $("#preLaunch").hidden = me.live;
-  { const d = ownH >= 100 ? 0 : 1; num($("#chH"), +ownH.toFixed(d), fixed(d)); }
-  $("#chUnit").textContent = ownH < .25 && ownH > .02 ? "hours left. A start needs 15 min" : own ? `hours on your ${own.vram} card` : "hours on the 24 GB card";
-  $("#chConv").textContent = own && own.factor > 1 && hours > 0 ? `Same as ${fmt(hours, 1)} h on a 24 GB card. A ${own.vram} card spends charge ${own.factor}× as fast.` : "";
   bigNum($("#held"), me.held);
-  $("#heldHint").textContent = me.held >= me.minHold || !me.live ? "$VRAM in this wallet" : `Hold ${big(me.minHold)} to start charging`;
   // the card your holding unlocks, and how far to the next one
   const top = me.tier >= 0 ? me.cards[me.tier] : null, next = me.cards[me.tier + 1];
-  $("#tierName").textContent = top ? top.vram : "None yet";
-  $("#tierHint").textContent = next ? `${big(Math.max(0, next.min - me.held))} more unlocks ${next.vram}` : "The biggest card there is";
+  $("#tierName").textContent = top ? `Level ${me.tier + 1}` : `Hold ${big(me.minHold)} $VRAM and charge lands every ${me.roundMin || 5} minutes`; $("#ycHeld").hidden = !top;
+  $("#tierHint").textContent = next ? `${big(Math.max(0, next.min - me.held))} more $VRAM unlocks ${next.vram}` : "You have the biggest card there is";
   $("#tierBar").style.width = `${next ? Math.min(100, (me.held - (top ? top.min : 0)) / (next.min - (top ? top.min : 0)) * 100) : 100}%`;
-  { const d = me.share < .01 ? 3 : 2; num($("#share"), +(me.share * 100).toFixed(d), fixed(d), { suffix: "%" }); }
-  $("#chExp").textContent = me.nextExpiry ? `Oldest charge expires ${day(me.nextExpiry)}` : own ? `Charge keeps ${me.perks?.keepDays || 7} days from the hour it lands.` : ""; // no holding: the hold tile and the Get $VRAM row already say what to do
+  $("#ycShare").hidden = !top; { const d = me.share < .01 ? 3 : 2; num($("#share"), +(me.share * 100).toFixed(d), fixed(d), { suffix: "%" }); }
+  const row = (sel, txt) => { $(sel).textContent = txt; $(sel).closest("div").hidden = !txt; };
+  row("#chExp", me.nextExpiry ? `${own ? `${me.perks?.keepDays || 7} days from the hour it lands. ` : ""}The oldest runs out ${day(me.nextExpiry)}` : own ? `${me.perks?.keepDays || 7} days from the hour it lands` : "");
   const f = own ? own.factor : 1, boughtH = Math.min(ownH, (me.boughtSeconds || 0) / 3600 / f), earnedH = Math.max(0, ownH - boughtH), giftH = Math.min(earnedH, (me.giftSeconds || 0) / 3600 / f);
-  $$("i", meter).forEach((b, i) => {
-    const e = Math.max(0, Math.min(1, earnedH - i)), t = Math.max(0, Math.min(1, ownH - i));
-    b.style.setProperty("--e", e.toFixed(3)); b.style.setProperty("--b", (t - e).toFixed(3));
-  });
   const hh = (h) => `${fmt(h, h >= 100 ? 0 : 1)} h`;
-  $("#kE").textContent = hh(earnedH - giftH); $("#kG").textContent = hh(giftH); $("#kGw").hidden = giftH < .05; $("#kEw").hidden = giftH >= .05 && earnedH - giftH < .05; $("#chL").textContent = me.tier < 0 && ownH >= .25 ? "Yours to use" : "Your charge"; $("#kB").textContent = hh(boughtH); $("#kBw").hidden = boughtH < .05;
-  $("#kN").textContent = ownH > 48 ? `+${hh(ownH - 48)} past the last cell` : "1 cell = 1 h";
+  $("#kE").textContent = hh(earnedH - giftH); $("#kG").textContent = hh(giftH); $("#kGw").hidden = giftH < .05; $("#kEw").hidden = giftH >= .05 && earnedH - giftH < .05; $("#kB").textContent = hh(boughtH); $("#kBw").hidden = boughtH < .05;
+  $("#chConv").textContent = own && own.factor > 1 && hours > 0 ? `The same as ${fmt(hours, 1)} h on a 24 GB card` : "";
   $("#who").textContent = short(me.wallet);
-  // card ladder: what each size gives you, locked until you hold enough
-  const mins = me.nextChargeAt ? Math.max(1, Math.round((new Date(me.nextChargeAt) - Date.now()) / 60000)) : 0;
-  $("#chNext").textContent = me.held >= me.minHold && me.live ? `Next charge lands in ${mins} min` : ""; // bought hours are in the key under the cells, in the same unit as the headline
+  row("#chNext", me.held >= me.minHold && me.live ? `Charge lands in ${nextMin(me)} min` : "");
   $("#gvMin").textContent = big(me.minHold);
-  renderPerks(me); renderResume(me); renderBuy(me); renderKeys(me); renderPics(me); renderGive(me); shareBtn();
-  // after a stop, the picker starts on the setup you last ran, so it matches the saved-workspace line above it
-  if (S.card == null && me.machine && me.machine.status === "ended") { S.card = Math.min(me.machine.card, Math.max(0, me.tier)); S.model = me.machine.model; }
-  if (S.card == null || S.card > Math.max(0, me.tier)) S.card = Math.max(0, me.tier); // start on the biggest card the holding unlocks
+  renderPerks(me); renderBuy(me); renderKeys(me); renderPics(me); renderGive(me); shareBtn();
+  // it starts on the setup you last ran, or else on the biggest card that can run now
+  const last = me.machine?.status === "ended" ? me.machine : null, most = Math.max(0, me.tier), can = (i) => i <= most && me.cards[i].hours * 60 >= 15;
+  if (S.card != null && !can(S.card) && last && S.lastStatus && S.lastStatus !== "ended") S.card = null; // it just ran out: is there a smaller card it can go on with?
+  if (S.card == null && last && can(last.card)) { S.card = last.card; S.model = last.model; }
+  if (S.card == null || S.card > most) S.card = me.cards.findLastIndex((_, i) => can(i));
+  if (S.card < 0) S.card = most;
   paint($("#cardPick"), me.cards.map((c, i) => `<button type="button" role="radio" aria-checked="${i === S.card}" tabindex="${i === S.card ? 0 : -1}" data-card="${i}" ${usable(c, i) ? "" : 'aria-disabled="true"'} class="${usable(c, i) ? "" : "locked"}">
     <img src="art/cards/card-${i}-sm.webp" alt="" loading="lazy" decoding="async">
-    <span class="cp-t"><b>${c.vram}</b>${usable(c, i) ? "" : '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.6"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg>'}</span><span class="cp-n">${c.name}${c.gpus > 1 ? ` · ${c.gpus} cards` : ""}</span>
-    <span class="mono cp-h">${usable(c, i) ? `${hm(c.hours)} of charge` : `Hold ${big(c.min)}`}</span><span class="mono cp-x">spends ${c.factor}x</span></button>`).join(""));
+    <span class="cp-t"><b>${c.vram}</b>${usable(c, i) ? "" : '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.6"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg>'}</span><span class="cp-h">${!usable(c, i) ? `Hold ${big(c.min)}` : c.hours * 60 >= 15 ? hm(c.hours) : c.hours * 60 >= 1 ? "Under 15 min" : "No charge"}</span></button>`).join(""));
   renderModels(me); tplAvail(me);
   const c = me.cards[S.card], enough = usable(c, S.card) && c.hours * 60 >= 15;
-  const m = me.machine, active = m && ["starting", "booting", "running"].includes(m.status);
-  $("#launch").hidden = !!active; $("#mach").hidden = !active;
-  $("#startBtn").disabled = !me.machinesOn || !enough || S.starting;
-  $("#startHint").innerHTML = !me.machinesOn ? "Machines open at launch" : !usable(c, S.card) ? `Hold ${big(c.min)} to unlock this card` : enough ? `Runs about <b>${hm(c.hours)}</b> on this card${c.ready ? ` · ready in ${esc(c.ready)}` : ""}` : "You need 15 minutes of charge on this card. Buy hours to start it";
-  $("#chStart").hidden = $("#startBtn").disabled || !!active || !$("#resume").hidden || S.tpl !== "workspace"; // the same button, on the first screen
-  if (!S.starting) $("#startBtn").textContent = S.tpl === "workspace" ? "Start my AI" : "Start my machine";
-  { const b = emptyEl.querySelector("#emStart"); if (b) b.hidden = $("#startBtn").disabled || !!active || S.tpl !== "workspace"; }
-  if (active) renderMachine(m, me); else if (m && m.status === "ended" && S.lastStatus && S.lastStatus !== "ended") toast(ended(m));
+  const m = me.machine, active = m && ["starting", "booting", "running"].includes(m.status), waking = active && m.status !== "running";
+  S.boot = waking ? m : null;
+  $("#yc").toggleAttribute("data-wake", !!waking); $("#mach").hidden = !active || waking;
+  renderCard(me, c, enough, waking ? m : null, active);
+  if (active && !waking) renderMachine(m, me); else if (m && m.status === "ended" && S.lastStatus && S.lastStatus !== "ended") toast(ended(m));
+  { const b = emptyEl.querySelector("#emStart"); if (b) b.hidden = !enough || !me.machinesOn || !!active || S.tpl !== "workspace"; }
   S.lastStatus = m?.status;
   const ready = active && m.template === "workspace" && m.status === "running";
   $("#msg").disabled = !ready; sendBtn(ready);
@@ -248,11 +238,65 @@ function renderMe(me) {
   $("#modelName").textContent = active && m.model ? modelLabel(me, m.model) : "";
   $("#ws").classList.toggle("off", !ready);
   const eb = $("#empty b");
-  if (eb) eb.textContent = ready ? "Your machine is ready. Ask it anything." : active && m.template === "workspace" ? "Your machine is starting. The model takes a few minutes to load." : "Start your machine to talk to it.";
+  if (eb) eb.textContent = ready ? "Your machine is ready." : active && m.template === "workspace" ? "Your machine is starting. The model takes a few minutes to load." : "Start your machine to talk to it.";
 }
 
-$("#chStart").addEventListener("click", () => $("#startBtn").click());
-$("#views").addEventListener("click", () => { $("#toast").hidden = true; }); // a message about the last screen doesn't follow you
+const nextMin = (me) => (me.nextChargeAt ? Math.max(1, Math.round((new Date(me.nextChargeAt) - Date.now()) / 60000)) : 0);
+
+/* the card: off, or waking up. One object: the same picture, the same place, and the chips on it say what is going on */
+function renderCard(me, c, enough, m, active) {
+  const i = m ? m.card : S.card, card = me.cards[i], tpl = m ? m.template : S.tpl, mins = c.hours * 60, last = me.machine?.status === "ended" ? me.machine : null, st = me.storage || {};
+  const out = !!last && /charge ran out/.test(last.endReason || ""), saved = st.snapFiles > 0, closed = !me.machinesOn;
+  setCard($("#ycCard"), i, !!m); mark(i);
+  // the words on the left
+  $("#ycH").textContent = m ? "Your card is waking up." : !enough ? (mins >= 1 ? "Not enough to start yet." : out ? "Your charge ran out." : me.tier < 0 ? "Get a card of your own." : "Your card is waiting for charge.") : saved ? "Your workspace is saved." : "Your card is off.";
+  const inMin = c.hours < 1; // under an hour it counts in minutes
+  { const h = inMin ? Math.floor(mins) : c.hours, d = inMin || h >= 100 ? 0 : 1; num($("#chH"), +h.toFixed(d), fixed(d)); }
+  const words = m ? "" : enough ? "" : mins >= 1 ? "Under 15 min" : "";
+  $("#chH").hidden = !!m || !enough; $("#ycW").hidden = !m && !words; $("#ycN").hidden = !m && !enough && !words;
+  if (m) { wakeClock(); } else $("#ycW").textContent = words;
+  $("#ycN").classList.toggle("words", !!words);
+  const soon = me.held >= me.minHold && me.live ? `The next charge lands in ${nextMin(me)} min` : "";
+  $("#chUnit").textContent = m ? `since you pressed start.${m.readyIn ? ` Usually ready in ${m.readyIn}.` : ""} You can close the page, it carries on.` : enough ? `${inMin ? "minutes" : "hours"} on ${me.tier < 0 ? "the" : "your"} ${c.vram} card` : mins >= 1 ? `left on the ${c.vram} card, and a start needs 15. ${soon ? `${soon}.` : ""}` : me.tier < 0 ? "Buy hours below. They run on the 24 GB card, and you don't have to hold anything." : soon ? `${soon}, or buy hours now.` : "Buy hours to start it again.";
+  // what is kept from last time
+  $("#resume").hidden = !last || !!m || !(saved || st.bytes > 0);
+  $("#rsP").textContent = saved ? `${st.snapFiles} ${st.snapFiles === 1 ? "file" : "files"} from /work, saved ${ago(st.snapAt)}, along with your chats. ${enough ? "It picks up where you left off." : ""}` : "Your chats and files are kept.";
+  $("#rsDl").hidden = !saved;
+  // one button
+  const b = $("#startBtn"); b.hidden = !!m; $("#wakeStop").hidden = !m; $("#pickBtn").hidden = !!m;
+  b.dataset.buy = !enough && !closed ? "1" : ""; b.disabled = closed || S.starting;
+  if (!S.starting) b.textContent = closed ? "Opens at launch" : !enough ? "Buy hours" : tpl === "workspace" ? "Start my AI" : "Start my machine";
+  $("#startHint").textContent = `${enough ? `Runs about ${hm(c.hours)}` : "Too little charge to start"}${c.ready ? `, ready in ${c.ready}` : ""}.${c.factor > 1 ? ` Spends charge ${c.factor}x as fast as the 24 GB card.` : ""}`;
+  if (m || active) fold(null);
+  // what is on the card
+  const ai = tpl === "workspace", name = { jupyter: "Jupyter", ssh: "SSH" }[tpl] || modelLabel(me, m ? m.model : S.model);
+  $("#ycMt").textContent = ai ? "Model on the card" : "On the card"; $("#ycM").textContent = name; $("#ycMs").textContent = ai ? "Chats, reads files, runs code." : tpl === "jupyter" ? "Notebooks with CUDA." : "A bare Linux box.";
+  $("#ycT").textContent = m ? "Waking up" : "Charge on the card"; $("#boot").hidden = !m;
+  if (m) { const s = boot($("#ycChips"), $$("#boot li"), bootNow(m), ai); $("#ycU").textContent = s; if ($("#ycSay").textContent !== s) $("#ycSay").textContent = s; }
+  else { $("#ycSay").textContent = ""; $("#ycU").textContent = `${chips($("#ycChips"), c.hours * 3600)}${enough ? "" : ". Not enough for a start"}`; }
+}
+// where the two lines touch each card
+const MARKS = [[77.5, 37.3, 40, 64.4], [81.6, 40.2, 47, 73], [79.4, 38, 40, 58.6], [73, 38, 40, 55.2]];
+function mark(i) {
+  if (mark.at === i) return; mark.at = i; const [x, y, u, v] = MARKS[i] || MARKS[0];
+  $("#ycP1").setAttribute("d", `M${x} ${y}V12`); $("#ycP2").setAttribute("d", `M${u} ${v}V76`);
+  $("#ycD1").style.cssText = `left:${x}%;top:${y}%`; $("#ycD2").style.cssText = `left:${u}%;top:${v}%`;
+}
+const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function wakeClock() { // each digit keeps its own fixed slot
+  if (!S.boot) return; const t = clock(Date.now() - new Date(S.boot.startedAt).getTime()); if ($("#ycW").textContent === t) return;
+  $("#ycW").replaceChildren(...[...t].map((c) => (/\d/.test(c) ? Object.assign(document.createElement("i"), { textContent: c }) : c)));
+}
+setInterval(wakeClock, 1000);
+// one of the two folds under the button at a time
+function fold(id, by) { // the button you pressed stays under your finger, whatever opens or shuts above it
+  const y = by?.getBoundingClientRect().top; for (const [btn, box] of [["#pickBtn", "#launch"], ["#ycDet", "#ycMore"]]) { const on = box === id; $(box).hidden = !on; $(btn).setAttribute("aria-expanded", on); } $("#pickBtn").textContent = id === "#launch" ? "Close" : "Another card or model";
+  if (by === $("#pickBtn") && id && innerWidth <= 860) $("#launch").scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" }); else if (by) scrollBy(0, by.getBoundingClientRect().top - y);
+}
+$("#pickBtn").addEventListener("click", () => fold($("#launch").hidden ? "#launch" : null, $("#pickBtn")));
+$("#ycDet").addEventListener("click", () => fold($("#ycMore").hidden ? "#ycMore" : null, $("#ycDet")));
+$("#wakeStop").addEventListener("click", () => $("#stopBtn").click());
+$("#views").addEventListener("click", hush); // a message about the last screen doesn't follow you
 $("#cardPick").addEventListener("click", (e) => {
   const b = e.target.closest("[data-card]"); if (!b) return;
   const c = S.me.cards[+b.dataset.card];
@@ -265,42 +309,18 @@ function dashState(me) {
   const d = $("#dash").dataset, m = me.machine, top = me.tier >= 0 ? me.cards[me.tier] : null;
   const active = m && ["starting", "booting", "running"].includes(m.status);
   d.state = me.guest ? "guest" : active ? "active" : m && ((me.storage || {}).snapFiles > 0 || m.status === "ended") ? "stopped" : "idle";
+  d.run = active ? (m.status === "running" ? "running" : "waking") : "";
   d.hold = me.guest ? "guest" : top ? "some" : "none";
   d.charge = !me.guest && (top || me.cards[0]).hours * 60 < 15 ? "empty" : "ok";
-  $(".t-flag").textContent = me.chargeSeconds > 60 ? "Nearly out" : "Out of charge";
-  d.out = m && m.status === "ended" && /charge ran out/.test(m.endReason || "") ? "1" : ""; // the panel below says it, once
-  d.tier = me.guest ? "" : String(me.tier);
 }
 
 /* ---------------- perks, saved workspace, buy time ---------------- */
 function renderPerks(me) {
   const p = me.perks, top = me.tier >= 0 ? me.cards[me.tier] : null;
   $("#perksRow").innerHTML = top
-    ? `<b>Level ${me.tier + 1} · ${esc(top.name)}</b>${p.weight > 1 ? `<span>Earns ${Math.round((p.weight - 1) * 100)}% more per token</span>` : ""}<span>Charge keeps ${p.keepDays} days</span><span>${p.spaceGB} GB saved</span><span>${p.discount ? `${Math.round(p.discount * 100)}% off bought time` : "Full price on bought time"}</span>${p.priority ? "<span>Starts first when cards are busy</span>" : ""}`
-    : `<b>No level yet</b><span>Hold ${big(me.minHold)} to earn charge every ${me.roundMin || 5} minutes</span><span>Buy time on the 24 GB card any time</span>`;
+    ? `<b>Level ${me.tier + 1}, ${esc(top.name)}.</b> ${p.weight > 1 ? `Earns ${Math.round((p.weight - 1) * 100)}% more per token. ` : ""}${p.spaceGB} GB saved. ${p.discount ? `${Math.round(p.discount * 100)}% off bought time.` : "Full price on bought time."}${p.priority ? " Starts first when cards are busy." : ""}`
+    : `<b>No level yet.</b> ${p.spaceGB || 1} GB saved. You can buy time on the 24 GB card any time.`;
 }
-function renderResume(me) {
-  const m = me.machine, active = m && ["starting", "booting", "running"].includes(m.status), st = me.storage || {};
-  const show = !active && m && (st.snapFiles > 0 || m.status === "ended");
-  $("#resume").hidden = !show; if (!show) return;
-  const c = me.cards[Math.min(m.card, Math.max(0, me.tier))], can = c.hours * 60 >= 15 && me.machinesOn;
-  const out = /charge ran out/.test(m.endReason || "");
-  $("#rsK").textContent = out ? "Ran out" : "Stopped";
-  $("#rsH").textContent = st.snapFiles ? (out ? "Your charge ran out. Your workspace is saved." : "Your workspace is saved.") : out ? "Your charge ran out." : "Your machine is off.";
-  const mins = Math.max(1, Math.round((new Date(me.nextChargeAt) - Date.now()) / 60000));
-  $("#rsP").textContent = [st.snapFiles ? `${st.snapFiles} ${st.snapFiles === 1 ? "file" : "files"} from /work, ${st.snap < 1e6 ? `${fmt(Math.max(1, st.snap / 1e3))} KB` : `${fmt(st.snap / 1e6, 1)} MB`}, saved ${ago(st.snapAt)}. Chats and files are kept too.` : "Chats and files are kept.",
-    can ? `Starts again on ${c.vram}${m.model ? ` with ${modelLabel(me, m.model)}` : ""}.` : me.held >= me.minHold ? `Next charge lands in ${mins} min, or buy hours below.` : "Buy hours below to start again."].join(" ");
-  $("#rsDl").hidden = !st.snapFiles;
-  $("#rsGo").disabled = S.starting || !me.machinesOn; $("#rsGo").dataset.buy = can ? "" : "1";
-  $("#rsGo").textContent = can ? "Pick up where you left off" : me.machinesOn ? "Buy hours" : "No cards right now";
-}
-$("#rsGo").addEventListener("click", () => {
-  if ($("#rsGo").dataset.buy) return $("#buy").scrollIntoView({ block: "start" });
-  const m = S.me?.machine; if (!m) return;
-  S.tpl = m.template; S.card = Math.min(m.card, Math.max(0, S.me.tier)); S.model = m.model;
-  $$(".tpl button").forEach((x) => x.setAttribute("aria-checked", x.dataset.tpl === S.tpl));
-  $("#startBtn").click();
-});
 $("#rsDl").addEventListener("click", async () => {
   try {
     const r = await call("/api/snapshot", { raw: true });
@@ -363,27 +383,22 @@ async function buyTick() {
 
 function renderModels(me) {
   const show = S.tpl === "workspace";
-  $("#mpickWrap").hidden = !show; if (!show) return;
+  $("#mpickL").hidden = $("#modelPick").hidden = !show; if (!show) return;
   const list = me.cards[S.card].models;
   if (!S.model || !list.some((x) => x.id === S.model)) S.model = list[0].id;
   paint($("#modelPick"), list.map((x, i) => `<button type="button" role="radio" aria-checked="${x.id === S.model}" tabindex="${x.id === S.model ? 0 : -1}" data-model="${esc(x.id)}"><b>${esc(x.name)}</b><small>${esc(x.note)}</small><span class="mono own">${x.size ? esc(x.size) : ""}${i ? "" : " · not sure? this one"}</span></button>`).join(""));
 }
-$("#modelPick").addEventListener("click", (e) => { const b = e.target.closest("[data-model]"); if (!b) return; S.model = b.dataset.model; renderModels(S.me); });
+$("#modelPick").addEventListener("click", (e) => { const b = e.target.closest("[data-model]"); if (!b) return; S.model = b.dataset.model; renderMe(S.me); });
 
 // why it stopped, in words
 const kept = (m) => m.template === "workspace"; // only the workspace is copied off the card (machine.js saveSnap)
 const ended = (m) => { const r = m.endReason || ""; return /stopped by owner/.test(r) ? "Machine stopped." : /charge ran out/.test(r) ? "Your charge ran out, so the machine stopped." + (kept(m) ? " Your workspace is saved." : "") : /quiet|idle/.test(r) ? "Nobody was using it, so your machine stopped by itself." : `Your machine stopped: ${r}. What you didn't use is still yours.`; };
 function renderMachine(m, me) {
-  $("#mach").dataset.run = m.status === "running" ? 1 : 0;
   $("#idleL").hidden = m.template !== "workspace" || m.status !== "running";
   if (document.activeElement !== $("#idleSel")) $("#idleSel").value = m.idleMin || "";
   { const min = me.cards[m.card].hours * 60, low = m.status === "running" && min < 20; $("#mLow").hidden = !low; if (low) paint($("#mLow"), `About ${Math.max(1, Math.round(min))} min of charge left. ${kept(m) ? "Then it saves your work and stops." : "Then it stops, and nothing on it is kept. Copy your work off first."} <a href="#buy">Buy hours</a>`); }
-  $("#machName").textContent = m.cardName; $("#mach").dataset.card = m.card;
-  $("#machState").textContent = m.status === "running" ? "Running on your card" : `Starting your machine${m.readyIn ? ` · usually ${m.readyIn}` : ""}`;
-  $("#machDot").classList.toggle("wait", m.status !== "running");
-  const stage = m.status === "running" ? 4 : m.status === "starting" ? 0 : m.boot === "pulling" || m.boot === "loading" ? 2 : m.boot === "ready" ? 3 : 1;
-  $$("#boot li").forEach((li, i) => { li.className = i < stage ? "done" : i === stage ? "now" : ""; });
-  $('#boot li[data-k="model"]').hidden = m.template !== "workspace";
+  $("#machName").textContent = m.cardName; setCard($("#machCard"), m.card, true);
+  chips($("#mChips"), me.cards[m.card].hours * 3600);
   $("#mGpu").textContent = m.gpu || "-";
   $("#mId").textContent = m.machineId || "-";
   $("#mUp").textContent = hm((Date.now() - new Date(m.startedAt).getTime()) / 3600e3);
@@ -395,9 +410,9 @@ function renderMachine(m, me) {
 }
 
 const TPL_INFO = {
-  workspace: ["An open model on your card, bigger as you hold more", "Writes and runs Python on the card to check its answers", "Chats and files kept, encrypted under your wallet"],
-  jupyter: ["JupyterLab with PyTorch and CUDA ready", "Opens in your browser, behind a password only you see", "Nothing on it is kept after it stops, so copy your work off"],
-  ssh: ["Ubuntu with CUDA and PyTorch, root access", "Paste your public key, connect from your terminal", "Nothing on it is kept after it stops, so copy your work off"],
+  workspace: "Writes and runs Python to check its answers. Chats and files are kept, encrypted under your wallet.",
+  jupyter: "JupyterLab with PyTorch and CUDA ready, behind a password only you see. Nothing on it is kept after it stops, so copy your work off.",
+  ssh: "Ubuntu with CUDA and PyTorch, root access. Paste your public key and connect from your terminal. Nothing on it is kept after it stops, so copy your work off.",
 };
 // SSH needs a cloud that gives a public port; hide it when none is set up
 function tplAvail(me) {
@@ -406,15 +421,16 @@ function tplAvail(me) {
   b.disabled = !ok; b.querySelector("small").textContent = ok ? "A bare Linux box" : "Not available yet";
   if (!ok && S.tpl === "ssh") $('.tpl button[data-tpl="workspace"]').click();
 }
-function tplInfo() { $("#tplInfo").innerHTML = TPL_INFO[S.tpl].map((t) => `<li><i></i>${esc(t)}</li>`).join(""); }
+function tplInfo() { $("#tplInfo").textContent = TPL_INFO[S.tpl]; }
 $$(".tpl button").forEach((b) => b.addEventListener("click", () => {
   S.tpl = b.dataset.tpl; $$(".tpl button").forEach((x) => x.setAttribute("aria-checked", x === b));
   $("#sshK").hidden = S.tpl !== "ssh"; tplInfo(); if (S.me && !S.me.guest) renderMe(S.me);
 }));
 tplInfo();
 $("#startBtn").addEventListener("click", async () => {
+  if ($("#startBtn").dataset.buy) return $("#buy").scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   S.starting = true; $("#startBtn").disabled = true; $("#startBtn").textContent = "Reserving a card…";
-  try { await call("/api/machine/start", { method: "POST", body: { template: S.tpl, card: S.card, model: S.model, publicKey: $("#sshKey").value } }); toast("Card reserved. Your machine is booting."); }
+  try { await call("/api/machine/start", { method: "POST", body: { template: S.tpl, card: S.card, model: S.model, publicKey: $("#sshKey").value } }); }
   catch (e) { toast(e.message); }
   finally { S.starting = false; await refresh(); }
 });
@@ -434,7 +450,7 @@ async function refresh(first = false) {
   try {
     S.me = await call("/api/me");
     S.lastOk = Date.now(); S.failing = false;
-    show(); renderMe(S.me); liveStatus();
+    show(); await wake(runOf(S.me), () => renderMe(S.me)); liveStatus();
     if (first) { loadChats(); loadFiles(); carryOn(); if (hasGift() && !S.me.guest) location.hash = "#give"; }
   } catch (e) { if (e.status === 401) { S.me = null; show(); } else { S.failing = true; liveStatus(); if (first) toast(e.message); } }
   document.documentElement.classList.remove("wait");
@@ -442,6 +458,8 @@ async function refresh(first = false) {
   const m = S.me?.machine, booting = (m && ["starting", "booting"].includes(m.status)) || (S.me?.guest && ["starting", "booting"].includes(S.me.demo?.status)) || S.pending;
   S.poll = setTimeout(refresh, booting ? 4000 : 15000);
 }
+
+const runOf = (me) => { const s = !me.guest && me.machine?.status; return s === "running" ? "running" : ["starting", "booting"].includes(s) ? "waking" : ""; };
 
 function liveStatus() {
   if (!S.me) return;
@@ -461,7 +479,7 @@ function wsTab(t) {
   $$("#wsTabs button").forEach((b) => { const on = b.dataset.ws === t; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
   shareBtn(); if (pics) openPics();
 }
-$("#wsTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-ws]"); if (b) wsTab(b.dataset.ws); });
+$("#wsTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-ws]"); if (!b) return; wsTab(b.dataset.ws); if (b.dataset.ws === "pics") $("#ws").scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }); }); // pictures take the whole screen
 
 /* ---------------- chats and files ---------------- */
 async function loadChats() {

@@ -12,7 +12,10 @@ export const short = (w) => `${w.slice(0, 4)}…${w.slice(-4)}`;
 export function ago(t) { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; }
 
 let tt;
-export const toast = (msg) => { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), Math.max(3200, msg.length * 60)); };
+export const toast = (msg) => { const t = $("#toast"); t.textContent = msg; t.hidden = false; document.documentElement.style.setProperty("--say", `${t.offsetHeight}px`); // on a phone the page makes room for it
+  clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), Math.max(3200, msg.length * 60)); };
+
+export const hush = () => { $("#toast").hidden = true; };
 
 /** Write html only when it changed, and put the keyboard back where it was: screens repaint every few seconds. */
 export function paint(el, html) {

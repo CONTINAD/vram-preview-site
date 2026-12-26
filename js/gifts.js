@@ -1,5 +1,6 @@
 // Give charge to a friend: make a link, see your links, take one back. And the other side: open a link somebody sent you.
 import { call } from "./api.js";
+import { chips as cells } from "./card.js";
 import { $, $$, hm, ago, ask, paint, toast, esc, day } from "./ui.js";
 
 const G = { me: null, d: null, code: sessionStorage.getItem("vram.gift") || "", in: null };
@@ -12,15 +13,8 @@ const url = (g) => { const min = Math.round(g.seconds / 60); return new URL(`gif
 /** The link again, to open it in a wallet app's own browser. */
 export const giftUrl = () => (G.code && G.in?.state === "open" ? url({ seconds: G.in.seconds, code: G.code }) : "");
 
-// the charge as cells on the card: at most 24 of them, each a round amount of time
-function chips(sec, live) {
-  const box = $("#gfChips"); if (!box.firstChild) box.innerHTML = Array.from({ length: 24 }, (_, i) => `<i style="--i:${i}"></i>`).join("");
-  const [unit, name] = [[900, "15 min"], [3600, "1 h"], [14400, "4 h"], [43200, "12 h"], [86400, "24 h"]].find(([u]) => sec <= u * 24) || [86400, "24 h"];
-  box.classList.toggle("live", !!live);
-  const fill = () => [...box.children].forEach((c, i) => c.style.setProperty("--e", Math.max(0, Math.min(1, sec / unit - i)).toFixed(3)));
-  if (live || chips.done) fill(); else { chips.done = true; requestAnimationFrame(() => requestAnimationFrame(fill)); }
-  $("#gfU").textContent = `1 cell = ${name}`;
-}
+// the charge as cells on the card
+const chips = (sec) => { $("#gfU").textContent = cells($("#gfChips"), sec); };
 
 /** A link was opened: keep the code for after the sign-in, and take it out of the address bar. */
 export async function openGift(code) {
@@ -37,7 +31,7 @@ export async function lookGift() {
   incoming();
 }
 export const hasGift = () => !!G.code;
-const drop = () => { clearTimeout(G.t); G.code = ""; G.in = null; G.ways = false; chips.done = false; sessionStorage.removeItem("vram.gift"); $("#gateGift").hidden = true; incoming(); };
+const drop = () => { clearTimeout(G.t); G.code = ""; G.in = null; G.ways = false; sessionStorage.removeItem("vram.gift"); $("#gateGift").hidden = true; incoming(); };
 
 const HEAD = { open: "Somebody gave you your own AI.", taken: "Somebody already took this one.", offline: "Can't open it right now.", wait: "Opening your charge." };
 function incoming() {
@@ -81,7 +75,7 @@ function amount() {
   const r = $("#gvAmt"), m = +r.value; $("#gvBig").textContent = time(m * 60);
   r.style.setProperty("--p", `${((m - 15) / Math.max(1, r.max - 15)) * 100}%`); r.setAttribute("aria-valuetext", time(m * 60));
   $$("#gvQ button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.m === m));
-  if (!G.code) chips(m * 60, chips.done);
+  if (!G.code) chips(m * 60);
   $("#gvLeft").textContent = G.d && !$("#gvAmt").disabled ? `You can give up to ${time(Math.floor(G.d.canGive / 900) * 900)}` : "";
 }
 

@@ -47,7 +47,8 @@ function titleFrom(message) {
   /* ---------------- what this browser remembers ---------------- */
   let st = null;
   try { st = JSON.parse(localStorage.getItem(KEY)); } catch { /* starts fresh */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { throw err(400, "This browser has no room left. Press Start over at the top."); } };
+  let over = false; // after Start over, a request still on its way must not write the old copy back
+  const save = () => { if (over) return; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { throw err(400, "This browser has no room left. Press Start over at the top."); } };
   const base = () => ({ v: 1, signed: true, seq: 100, last: Date.now(), acc: 40, chats: [], files: [], keys: [], gifts: [], taken: [], shares: {}, topups: [], machine: null, snap: null });
   const answered = (i) => { const a = QA[i]; return [{ role: "user", content: a.ask }, ...(a.steps || []).map((s) => ({ role: "tool", name: "run_python", content: s.out, code: s.code })), { role: "assistant", content: a.text }]; };
   // somebody who holds 2,000,000 $VRAM, the same example as on the front page
@@ -324,7 +325,7 @@ function titleFrom(message) {
     const bar = document.getElementById("pracBar"); if (!bar) return;
     bar.addEventListener("click", (e) => {
       if (e.target.closest("[data-prac=skip]")) skip();
-      if (e.target.closest("[data-prac=over]")) { localStorage.removeItem(KEY); localStorage.removeItem("vram.token"); sessionStorage.clear(); location.href = "app.html"; setTimeout(() => location.reload(), 50); }
+      if (e.target.closest("[data-prac=over]")) { over = true; localStorage.removeItem(KEY); localStorage.removeItem("vram.token"); sessionStorage.clear(); location.href = "app.html"; setTimeout(() => location.reload(), 50); }
     });
     const put = (id, l) => { const el = document.getElementById(id); if (el) el.replaceChildren(...l.map((t) => Object.assign(document.createElement("button"), { type: "button", textContent: t }))); };
     put("ideas", QA.slice(0, 5).map((a) => a.ask)); put("pcIdeas", SCENES.map((s) => s.prompt)); // the questions it can really answer

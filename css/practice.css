@@ -10,5 +10,5 @@
 .prac button:hover { text-decoration-color: currentColor; }
 .prac button:focus-visible { outline: 2px solid #8CCBFF; outline-offset: -4px; }
 /* one press signs in, so there are no other ways; no real address anywhere; one kind of machine */
-.ways, #giWays, .by-alt, #byPay .pv-steps, .tpl, .gi-no, .mach-facts div:nth-child(-n+2) { display: none !important; }
+.ways, #giWays, .by-alt, #byPay .pv-steps, .lx-tpl, .gi-no, .mach-facts div:nth-child(-n+2) { display: none !important; }
 @media (max-width: 600px) { .prac { padding: 0 20px; gap: 12px; font-size: 12.5px; } .prac small { display: none; } .prac div { gap: 14px; } .prac .w { display: none; } }
