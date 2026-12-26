@@ -1,0 +1,14 @@
+/* only in the practice copy: the line at the top, and the few things that can't be real here */
+:root { --prac: 36px; --nav: 100px; }
+@media (max-width: 720px) { :root:has(body.app) { --nav: 94px; } }
+.nav { padding-top: var(--prac); }
+.prac { position: fixed; inset: 0 0 auto; z-index: 70; height: var(--prac); display: flex; align-items: center; gap: 14px; padding: 0 40px; background: #1B1C1F; box-shadow: 0 1px 0 rgba(237, 237, 234, .09); color: rgba(237, 237, 234, .82); font: 500 13px/1 "Spline Sans", system-ui, sans-serif; white-space: nowrap; }
+.prac small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 400; color: rgba(237, 237, 234, .6); }
+.prac div { display: none; margin-left: auto; gap: 18px; }
+.prac[data-in] div { display: flex; }
+.prac button { height: 36px; padding: 0; border: 0; background: none; font: inherit; color: #EDEDEA; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(237, 237, 234, .3); text-underline-offset: 3px; }
+.prac button:hover { text-decoration-color: currentColor; }
+.prac button:focus-visible { outline: 2px solid #8CCBFF; outline-offset: -4px; }
+/* one press signs in, so there are no other ways; no real address anywhere; one kind of machine */
+.ways, #giWays, .by-alt, #byPay .pv-steps, .tpl, .gi-no, .mach-facts div:nth-child(-n+2) { display: none !important; }
+@media (max-width: 600px) { .prac { padding: 0 20px; gap: 12px; font-size: 12.5px; } .prac small { display: none; } .prac div { gap: 14px; } .prac .w { display: none; } }
