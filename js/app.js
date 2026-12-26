@@ -215,16 +215,16 @@ function renderMe(me) {
   $("#gvMin").textContent = big(me.minHold);
   renderPerks(me); renderBuy(me); renderKeys(me); renderPics(me); renderGive(me); shareBtn();
   // it starts on the setup you last ran, or else on the biggest card that can run now
-  const last = me.machine?.status === "ended" ? me.machine : null, most = Math.max(0, me.tier), can = (i) => i <= most && me.cards[i].hours * 60 >= 15;
+  const last = me.machine?.status === "ended" ? me.machine : null, most = Math.max(0, me.tier), can = (i) => i <= most && me.cards[i].hours * 60 >= need(me.cards[i]);
   if (S.card != null && !can(S.card) && last && S.lastStatus && S.lastStatus !== "ended") S.card = null; // it just ran out: is there a smaller card it can go on with?
   if (S.card == null && last && can(last.card)) { S.card = last.card; S.model = last.model; }
   if (S.card == null || S.card > most) S.card = me.cards.findLastIndex((_, i) => can(i));
   if (S.card < 0) S.card = most;
   paint($("#cardPick"), me.cards.map((c, i) => `<button type="button" role="radio" aria-checked="${i === S.card}" tabindex="${i === S.card ? 0 : -1}" data-card="${i}" ${usable(c, i) ? "" : 'aria-disabled="true"'} class="${usable(c, i) ? "" : "locked"}">
     <img src="art/cards/card-${i}-sm.webp" alt="" loading="lazy" decoding="async">
-    <span class="cp-t"><b>${c.vram}</b>${usable(c, i) ? "" : '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.6"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg>'}</span><span class="cp-h">${!usable(c, i) ? `Hold ${big(c.min)}` : c.hours * 60 >= 15 ? hm(c.hours) : c.hours * 60 >= 1 ? "Under 15 min" : "No charge"}</span></button>`).join(""));
+    <span class="cp-t"><b>${c.vram}</b>${usable(c, i) ? "" : '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.6"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg>'}</span><span class="cp-h">${!usable(c, i) ? `Hold ${big(c.min)}` : c.hours * 60 >= need(c) ? hm(c.hours) : c.hours * 60 >= 1 ? `Under ${need(c)} min` : "No charge"}</span></button>`).join(""));
   renderModels(me); tplAvail(me);
-  const c = me.cards[S.card], enough = usable(c, S.card) && c.hours * 60 >= 15;
+  const c = me.cards[S.card], enough = usable(c, S.card) && c.hours * 60 >= need(c);
   const m = me.machine, active = m && ["starting", "booting", "running"].includes(m.status), waking = active && m.status !== "running";
   S.boot = waking ? m : null;
   $("#yc").toggleAttribute("data-wake", !!waking); $("#mach").hidden = !active || waking;
@@ -241,6 +241,7 @@ function renderMe(me) {
   if (eb) eb.textContent = ready ? "Your machine is ready." : active && m.template === "workspace" ? "Your machine is starting. The model takes a few minutes to load." : "Start your machine to talk to it.";
 }
 
+const need = (c) => c.startMin || 15; // minutes of charge a start takes on this card, from the engine
 const nextMin = (me) => (me.nextChargeAt ? Math.max(1, Math.round((new Date(me.nextChargeAt) - Date.now()) / 60000)) : 0);
 
 /* the card: off, or waking up. One object: the same picture, the same place, and the chips on it say what is going on */
@@ -252,12 +253,12 @@ function renderCard(me, c, enough, m, active) {
   $("#ycH").textContent = m ? "Your card is waking up." : !enough ? (mins >= 1 ? "Not enough to start yet." : out ? "Your charge ran out." : me.tier < 0 ? "Get a card of your own." : "Your card is waiting for charge.") : saved ? "Your workspace is saved." : "Your card is off.";
   const inMin = c.hours < 1; // under an hour it counts in minutes
   { const h = inMin ? Math.floor(mins) : c.hours, d = inMin || h >= 100 ? 0 : 1; num($("#chH"), +h.toFixed(d), fixed(d)); }
-  const words = m ? "" : enough ? "" : mins >= 1 ? "Under 15 min" : "";
+  const words = m ? "" : enough ? "" : mins >= 1 ? `Under ${need(c)} min` : "";
   $("#chH").hidden = !!m || !enough; $("#ycW").hidden = !m && !words; $("#ycN").hidden = !m && !enough && !words;
   if (m) { wakeClock(); } else $("#ycW").textContent = words;
   $("#ycN").classList.toggle("words", !!words);
   const soon = me.held >= me.minHold && me.live ? `The next charge lands in ${nextMin(me)} min` : "";
-  $("#chUnit").textContent = m ? `since you pressed start.${m.readyIn ? ` Usually ready in ${m.readyIn}.` : ""} You can close the page, it carries on.` : enough ? `${inMin ? "minutes" : "hours"} on ${me.tier < 0 ? "the" : "your"} ${c.vram} card` : mins >= 1 ? `left on the ${c.vram} card, and a start needs 15. ${soon ? `${soon}.` : ""}` : me.tier < 0 ? "Buy hours below. They run on the 24 GB card, and you don't have to hold anything." : soon ? `${soon}, or buy hours now.` : "Buy hours to start it again.";
+  $("#chUnit").textContent = m ? `since you pressed start.${m.readyIn ? ` Usually ready in ${m.readyIn}.` : ""} You can close the page, it carries on.` : enough ? `${inMin ? "minutes" : "hours"} on ${me.tier < 0 ? "the" : "your"} ${c.vram} card` : mins >= 1 ? `left on the ${c.vram} card, and a start needs ${need(c)}. ${soon ? `${soon}.` : ""}` : me.tier < 0 ? "Buy hours below. They run on the 24 GB card, and you don't have to hold anything." : soon ? `${soon}, or buy hours now.` : "Buy hours to start it again.";
   // what is kept from last time
   $("#resume").hidden = !last || !!m || !(saved || st.bytes > 0);
   $("#rsP").textContent = saved ? `${st.snapFiles} ${st.snapFiles === 1 ? "file" : "files"} from /work, saved ${ago(st.snapAt)}, along with your chats. ${enough ? "It picks up where you left off." : ""}` : "Your chats and files are kept.";
@@ -267,6 +268,7 @@ function renderCard(me, c, enough, m, active) {
   b.dataset.buy = !enough && !closed ? "1" : ""; b.disabled = closed || S.starting;
   if (!S.starting) b.textContent = closed ? "Opens at launch" : !enough ? "Buy hours" : tpl === "workspace" ? "Start my AI" : "Start my machine";
   $("#startHint").textContent = `${enough ? `Runs about ${hm(c.hours)}` : "Too little charge to start"}${c.ready ? `, ready in ${c.ready}` : ""}.${c.factor > 1 ? ` Spends charge ${c.factor}x as fast as the 24 GB card.` : ""}`;
+  $("#leastP").hidden = !m && (!enough || closed) || !c.leastMin; $("#leastP").textContent = `A start costs ${c.leastMin} minutes at least, even if you stop sooner. The cloud bills it that way.`;
   if (m || active) fold(null);
   // what is on the card
   const ai = tpl === "workspace", name = { jupyter: "Jupyter", ssh: "SSH" }[tpl] || modelLabel(me, m ? m.model : S.model);
@@ -311,7 +313,7 @@ function dashState(me) {
   d.state = me.guest ? "guest" : active ? "active" : m && ((me.storage || {}).snapFiles > 0 || m.status === "ended") ? "stopped" : "idle";
   d.run = active ? (m.status === "running" ? "running" : "waking") : "";
   d.hold = me.guest ? "guest" : top ? "some" : "none";
-  d.charge = !me.guest && (top || me.cards[0]).hours * 60 < 15 ? "empty" : "ok";
+  d.charge = !me.guest && (top || me.cards[0]).hours * 60 < need(top || me.cards[0]) ? "empty" : "ok";
 }
 
 /* ---------------- perks, saved workspace, buy time ---------------- */
@@ -404,7 +406,7 @@ function renderMachine(m, me) {
   $("#mUp").textContent = hm((Date.now() - new Date(m.startedAt).getTime()) / 3600e3);
   $("#mLeft").textContent = hm(me.cards[m.card].hours);
   const a = $("#access");
-  if (m.jupyter) { a.hidden = false; a.innerHTML = `<span class="mono">Jupyter</span><a href="${esc(m.jupyter.url)}" target="_blank" rel="noopener">${esc(m.jupyter.url)}</a><span class="mono">Password</span><code>${esc(m.jupyter.password)}</code><button class="btn line sm" data-copy="${esc(m.jupyter.password)}">Copy password</button>`; }
+  if (m.jupyter && /^https?:\/\//.test(m.jupyter.url)) { a.hidden = false; a.innerHTML = `<span class="mono">Jupyter</span><a href="${esc(m.jupyter.url)}" target="_blank" rel="noopener">${esc(m.jupyter.url)}</a><span class="mono">Password</span><code>${esc(m.jupyter.password)}</code><button class="btn line sm" data-copy="${esc(m.jupyter.password)}">Copy password</button>`; }
   else if (m.ssh) { a.hidden = false; a.innerHTML = `<span class="mono">SSH</span><code>${esc(m.ssh)}</code><button class="btn line sm" data-copy="${esc(m.ssh)}">Copy command</button>`; }
   else a.hidden = true;
 }
@@ -440,7 +442,7 @@ $("#idleSel").addEventListener("change", async (e) => {
   refresh();
 });
 $("#stopBtn").addEventListener("click", async () => {
-  if (!(await ask({ title: "Stop your machine?", text: kept(S.me.machine) ? "Unused charge stays yours. Your chats and files are saved." : "Unused charge stays yours. Nothing on this machine is kept, so copy your work off first.", yes: "Stop it" }))) return;
+  if (!(await ask({ title: "Stop your machine?", text: (new Date(S.me.machine.leastUntil || 0) > Date.now() ? `The cloud rents for ${S.me.cards[S.me.machine.card].leastMin} minutes at least, so stopping now costs as much as stopping in ${Math.ceil((new Date(S.me.machine.leastUntil) - Date.now()) / 60000)} min. ` : "") + (kept(S.me.machine) ? "Unused charge stays yours. Your chats and files are saved." : "Unused charge stays yours. Nothing on this machine is kept, so copy your work off first."), yes: "Stop it" }))) return;
   try { await call("/api/machine/stop", { method: "POST" }); toast("Machine stopped."); } catch (e) { toast(e.message); }
   await refresh();
 });

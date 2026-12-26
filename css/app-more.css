@@ -418,6 +418,7 @@
 .yc-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 28px; }
 .yc-act .big-btn { width: auto; padding: 0 26px; }
 .yc-act [hidden] { display: none; }
+.yc-act .v-note { flex: 1 1 100%; }
 .yc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin-top: 24px; font-size: 15px; color: var(--ink-2); }
 .yc-line > [hidden] { display: none; }
 .yc-line > span:not([hidden]) + span::before { content: "·"; margin: 0 10px; color: var(--ink-3); }

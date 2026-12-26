@@ -25,7 +25,7 @@ function render() {
   const full = K.keys.length >= K.max;
   $("#keyMake").disabled = full; $("#keyName").disabled = full;
   $("#keyFull").hidden = !full; $("#keyFull").textContent = `${K.max} keys is the most. Delete one to make another.`;
-  $("#keyAutoNote").textContent = `A call starts your card when it's off. It stops again after ${K.idleMin} quiet minutes.`;
+  $("#keyAutoNote").textContent = `A call starts your card when it's off${me.cards?.[0]?.leastMin ? `, and every start costs at least ${me.cards[0].leastMin} minutes` : ""}. It stops again after ${K.idleMin} quiet minutes.`;
   $("#keyNew").hidden = !K.fresh; $("#keyForm").hidden = !!K.fresh;
   if (K.fresh) { $("#keyVal").textContent = K.fresh.key; $("#keyCopy").dataset.copy = K.fresh.key; }
   $("#keysH").hidden = !K.keys.length;

@@ -1,12 +1,16 @@
 // Pictures in the workspace, made on your own card. The big one leads; the strip under it is everything you made.
 import { call } from "./api.js";
-import { $, $$, esc, ask, paint, toast } from "./ui.js";
+import { $, $$, ask, toast } from "./ui.js";
 
 const P = { list: null, at: null, shape: "square", from: null, busy: false, me: null, urls: new Map(), more: false };
 const cells = $("#pcCells"); cells.innerHTML = "<i></i>".repeat(48);
 const BOX = { square: [1024, 1024], wide: [1216, 832], tall: [832, 1216] };
 let hooks = {};
-const b64 = (t) => `data:image/jpeg;base64,${t}`;
+const thumb = (p, size) => { // built piece by piece, never as html: these words and numbers came from a card
+  const i = new Image(); i.alt = ""; if (/^[A-Za-z0-9+/]+=*$/.test(p.thumb || "")) i.src = small(p); if (size) { i.width = +p.w || 1; i.height = +p.h || 1; } return i;
+};
+const small = (p) => `data:image/jpeg;base64,${p.thumb}`;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const ready = () => { const m = P.me?.machine; return !!(m && m.status === "running" && m.template === "workspace"); };
 
 export function renderPics(me) {
@@ -40,7 +44,12 @@ async function older() {
 function strip() {
   const l = P.list || [];
   $("#pcStrip").hidden = l.length < 2;
-  paint($("#pcStrip"), l.map((p) => `<li><button type="button" data-pic="${p.id}" aria-label="${esc(p.prompt.slice(0, 80))}" ${p.id === P.at ? 'aria-current="true"' : ""}><img src="${b64(p.thumb)}" alt="" width="${p.w}" height="${p.h}"></button></li>`).join("") + (P.more ? '<li><button type="button" class="btn line sm" data-more="1">Older</button></li>' : ""));
+  const box = $("#pcStrip"), now = JSON.stringify([l.map((p) => p.id), P.at, P.more]); if (box._now === now) return; box._now = now;
+  const had = box.contains(document.activeElement) ? document.activeElement.dataset.pic || "more" : null; // the keyboard stays where it was
+  box.replaceChildren(...l.map((p) => {
+    const b = el("button", { type: "button", ariaLabel: p.prompt.slice(0, 80) }, thumb(p, true)); b.dataset.pic = p.id; if (p.id === P.at) b.setAttribute("aria-current", "true"); return el("li", {}, b);
+  }), ...(P.more ? [el("li", {}, (() => { const b = el("button", { type: "button", className: "btn line sm", textContent: "Older" }); b.dataset.more = "1"; return b; })())] : []));
+  if (had) box.querySelector(had === "more" ? "[data-more]" : `[data-pic="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
 }
 async function file(p) {
   if (!P.urls.has(p.id)) {
@@ -54,15 +63,15 @@ async function stage() {
   const p = (P.list || []).find((x) => x.id === P.at);
   $("#pcStrip").classList.toggle("busy", P.busy); $("#pcWork").hidden = cells.hidden = !P.busy; $("#pcNow").hidden = $("#pcImg").hidden = P.busy || !p; $("#pcEmpty").hidden = P.busy || P.loading || !!p;
   $("#pcInfo").hidden = !P.busy && !p;
-  const [w, h] = P.busy ? BOX[P.shape] : p ? [p.w, p.h] : [1, 1]; $("#pcStage").classList.toggle("tall", h > w); $("#pcStage").style.cssText = `--r:${(w / h).toFixed(4)};--w:${w}`; // the picture, and the cells that turn into it, take the same place
+  const [w, h] = P.busy ? BOX[P.shape] : p ? [p.w, p.h] : [1, 1]; $("#pcStage").classList.toggle("tall", h > w); $("#pcStage").style.cssText = `--r:${(+w / +h || 1).toFixed(4)};--w:${+w || 1}`; // the picture, and the cells that turn into it, take the same place
   if (!p || P.busy) return;
-  const im = $("#pcImg"); im.alt = p.prompt; im.src = P.urls.get(p.id) || b64(p.thumb);
+  const im = $("#pcImg"); im.alt = p.prompt; im.src = P.urls.get(p.id) || (p.thumb ? small(p) : "");
   $("#pcWords").textContent = p.prompt;
   if (!P.urls.has(p.id)) { try { const u = await file(p); if (P.at === p.id) im.src = u; } catch (e) { toast(e.message); } }
 }
 function from() {
   const p = P.from;
-  $("#pcFrom").innerHTML = p ? `<span class="att pc-att"><img src="${b64(p.thumb)}" alt="">Changing this one<button type="button" aria-label="Start from nothing instead">×</button></span>` : "";
+  $("#pcFrom").replaceChildren(...(p ? [el("span", { className: "att pc-att" }, thumb(p), "Changing this one", el("button", { type: "button", ariaLabel: "Start from nothing instead", textContent: "×" }))] : []));
   if (P.me) renderPics(P.me);
 }
 const shape = (s) => { P.shape = s; $$("#pcShape button").forEach((b) => { const on = b.dataset.shape === s; b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; }); };

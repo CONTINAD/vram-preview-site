@@ -124,6 +124,7 @@
           <button class="btn ink big-btn" type="button" id="startBtn" disabled>Start my AI</button>
           <button class="link" type="button" id="pickBtn" aria-expanded="false" aria-controls="launch">Another card or model</button>
           <button class="btn line big-btn" type="button" id="wakeStop" hidden>Stop it</button>
+          <p class="v-note" id="leastP" hidden></p>
         </div>
         <div class="launch" id="launch" hidden>
           <p class="lx-l">Card</p>
@@ -412,7 +413,7 @@
         <div><dt>Works once</dt><dd>The first wallet to take it gets all of it.</dd></div>
         <div><dt>Comes back</dt><dd>If nobody takes it in 3 days, or you take it back first, it's yours again, for as long as it still lasts.</dd></div>
         <div><dt>Same clock</dt><dd>It runs out when it would have run out with you.</dd></div>
-        <div><dt>Stays yours</dt><dd>Hours you bought can't be passed on, and a running card keeps its last 15 minutes.</dd></div>
+        <div><dt>Stays yours</dt><dd>Hours you bought can't be passed on, and a running card keeps what it needs to run.</dd></div>
       </dl>
       <h2 class="v-lb" id="gvH2" hidden>Your links</h2>
       <ul class="key-list" id="gvList"></ul>
@@ -434,6 +435,6 @@
 
 <p class="sr" id="say" role="status"></p>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<script src="js/app.js?v=23" type="module"></script>
+<script src="js/app.js?v=25" type="module"></script>
 </body>
 </html>

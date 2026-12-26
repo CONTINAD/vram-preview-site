@@ -62,18 +62,18 @@ export function forgetGive() { G.d = null; $("#gvNew").hidden = true; $("#gvList
 
 const STATE = { open: (g) => `Open until ${day(g.until)}`, taken: (g) => `Taken ${ago(g.doneAt)}`, back: () => "Taken back", expired: () => "Nobody took it, so it went back" };
 function render() {
-  const d = G.d, r = $("#gvAmt"), most = Math.floor(d.canGive / 900) * 15, can = most >= 15;
+  const d = G.d, r = $("#gvAmt"), most = Math.floor(d.canGive / 900) * 15, least = d.min || 15, can = most >= least; r.min = least;
   $("#gvForm").classList.toggle("none", !can);
-  r.disabled = !can; $("#gvMake").disabled = !can; r.max = Math.max(30, most); if (+r.value > most) r.value = Math.max(15, most);
+  r.disabled = !can; $("#gvMake").disabled = !can; r.max = Math.max(least * 2, most); if (+r.value > most) r.value = Math.max(least, most);
   $("#gvNone").hidden = can;
-  $("#gvNone").textContent = !G.me?.live ? "Charge starts when the coin is live. You can give some of it away from then on." : G.me?.machine && ["starting", "booting", "running"].includes(G.me.machine.status) && G.me.chargeSeconds - d.bought >= 900 ? "Your card needs the charge you have left. Stop it, or wait for more." : d.bought > 900 ? "You only have hours you bought. Those stay with your wallet." : "You need at least 15 minutes of charge to give some away.";
+  $("#gvNone").textContent = !G.me?.live ? "Charge starts when the coin is live. You can give some of it away from then on." : G.me?.machine && ["starting", "booting", "running"].includes(G.me.machine.status) && G.me.chargeSeconds - d.bought >= least * 60 ? "Your card needs the charge you have left. Stop it, or wait for more." : d.bought > 900 ? "You only have hours you bought. Those stay with your wallet." : `You need at least ${least} minutes of charge to give some away.`;
   amount();
   $("#gvH2").hidden = !d.gifts.some((g) => g.state !== "back"); $$("#gvQ button").forEach((b) => (b.hidden = !can || +b.dataset.m > most));
   paint($("#gvList"), d.gifts.filter((g) => g.state !== "back").map((g) => `<li><div class="kl-t"><b>${time(g.seconds)}</b><small>${esc(STATE[g.state](g))}</small></div>${g.state === "open" ? `<button type="button" class="btn line sm" data-copy="${esc(url(g))}" aria-label="Copy link for ${time(g.seconds)}">Copy link</button><button type="button" class="btn line sm" data-back="${g.id}" aria-label="Take back ${time(g.seconds)}">Take back</button>` : ""}</li>`).join(""));
 }
 function amount() {
   const r = $("#gvAmt"), m = +r.value; $("#gvBig").textContent = time(m * 60);
-  r.style.setProperty("--p", `${((m - 15) / Math.max(1, r.max - 15)) * 100}%`); r.setAttribute("aria-valuetext", time(m * 60));
+  r.style.setProperty("--p", `${((m - r.min) / Math.max(1, r.max - r.min)) * 100}%`); r.setAttribute("aria-valuetext", time(m * 60));
   $$("#gvQ button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.m === m));
   if (!G.code) chips(m * 60);
   $("#gvLeft").textContent = G.d && !$("#gvAmt").disabled ? `You can give up to ${time(Math.floor(G.d.canGive / 900) * 900)}` : "";
