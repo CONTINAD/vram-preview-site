@@ -66,8 +66,9 @@ function titleFrom(message) {
   const factor = () => CFG.cards[st.machine.card].factor;
   const on = () => !!st.machine && st.machine.status !== "ended";
   const left = () => sum(st.grants, (g) => g.s);
+  const billing = () => st.machine.status === "running" || Date.now() - st.machine.bootAt > 5e3; // the first moments, while the cloud sets the card up, cost nothing
   const least = () => st.machine.startedAt + CFG.cards[st.machine.card].leastMin * 60e3; // the cloud bills at least this long, so a stop pays up to here
-  const end = (why) => { const m = st.machine; if (why !== "charge ran out") spend(Math.max(0, (least() - Date.now()) / 1000) * factor()); m.status = "ended"; m.endReason = why; m.endedAt = Date.now(); if (m.ran) st.snap = { files: 4, at: Date.now() }; };
+  const end = (why) => { const m = st.machine; if (why !== "charge ran out" && billing()) spend(Math.max(0, (least() - Date.now()) / 1000) * factor()); m.status = "ended"; m.endReason = why; m.endedAt = Date.now(); if (m.ran) st.snap = { files: 4, at: Date.now() }; };
   function spend(sec) {
     for (const g of st.grants.sort((a, b) => a.exp - b.exp)) { const take = Math.min(g.s, sec); g.s -= take; sec -= take; if (sec <= 0) break; }
     st.grants = st.grants.filter((g) => g.s > .5); return sec <= 0;
@@ -75,7 +76,7 @@ function titleFrom(message) {
   function advance(sec) { // in pieces of five minutes, the way the engine splits
     while (sec > 0) {
       const d = Math.min(sec, 300 - st.acc); sec -= d; st.acc += d;
-      if (on() && !spend(d * factor())) end("charge ran out");
+      if (on() && billing() && !spend(d * factor())) end("charge ran out");
       if (st.acc >= 299.9) { st.acc = 0; if (st.held) { const g = st.grants.find((x) => x.kind === "round"); if (g) { g.s += 170; g.exp = Date.now() + 10 * DAY; } else st.grants.push({ s: 170, exp: Date.now() + 10 * DAY, kind: "round" }); } }
     }
     const t = Date.now();
@@ -192,7 +193,7 @@ function titleFrom(message) {
 
   /* ---------------- the same addresses as the engine ---------------- */
   const cards = () => CFG.cards.map((c, i) => ({ ...c, unlocked: st.held >= c.min, open: true, hours: left() / H / c.factor }));
-  const machine = () => { const m = st.machine; return m && { id: m.id, template: "workspace", card: m.card, cardName: `${CFG.cards[m.card].name} · ${CFG.cards[m.card].vram}`, status: m.status, gpu: "Practice", machineId: "Practice", startedAt: m.startedAt, endReason: m.endReason, idleMin: m.idleMin || 0, model: m.model, boot: m.boot, leastUntil: on() ? least() : null }; };
+  const machine = () => { const m = st.machine; return m && { id: m.id, template: "workspace", card: m.card, cardName: `${CFG.cards[m.card].name} · ${CFG.cards[m.card].vram}`, status: m.status, gpu: "Practice", machineId: "Practice", startedAt: m.startedAt, endReason: m.endReason, idleMin: m.idleMin || 0, model: m.model, boot: m.boot, billing: on() && billing(), leastUntil: on() && billing() ? least() : null }; };
   function me() {
     const t = tierOf(st.held), p = t >= 0 ? CFG.perks[t] : CFG.noTier, bytes = sum(st.files, (f) => f.size || 0) + 24e3;
     return { wallet: st.wallet, live: true, machinesOn: true, pictures: true, shares: true, minHold: CFG.minHold, held: st.held, share: st.held ? .0142 : 0, roundMin: CFG.roundMin, tier: t, perks: p, chargeSeconds: left(), boughtSeconds: sum(st.grants.filter((g) => g.kind === "bought"), (g) => g.s),

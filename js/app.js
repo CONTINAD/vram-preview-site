@@ -268,7 +268,7 @@ function renderCard(me, c, enough, m, active) {
   b.dataset.buy = !enough && !closed ? "1" : ""; b.disabled = closed || S.starting;
   if (!S.starting) b.textContent = closed ? "Opens at launch" : !enough ? "Buy hours" : tpl === "workspace" ? "Start my AI" : "Start my machine";
   $("#startHint").textContent = `${enough ? `Runs about ${hm(c.hours)}` : "Too little charge to start"}${c.ready ? `, ready in ${c.ready}` : ""}.${c.factor > 1 ? ` Spends charge ${c.factor}x as fast as the 24 GB card.` : ""}`;
-  $("#leastP").hidden = !m && (!enough || closed) || !c.leastMin; $("#leastP").textContent = `A start costs ${c.leastMin} minutes at least, even if you stop sooner. The cloud bills it that way.`;
+  $("#leastP").hidden = !m && (!enough || closed) || !c.leastMin; $("#leastP").textContent = m && !m.billing ? "The cloud doesn't bill this card yet. Stopping now costs nothing." : `A running card costs ${c.leastMin} minutes at least, even if you stop sooner. Free if it never wakes up.`;
   if (m || active) fold(null);
   // what is on the card
   const ai = tpl === "workspace", name = { jupyter: "Jupyter", ssh: "SSH" }[tpl] || modelLabel(me, m ? m.model : S.model);
@@ -394,7 +394,7 @@ $("#modelPick").addEventListener("click", (e) => { const b = e.target.closest("[
 
 // why it stopped, in words
 const kept = (m) => m.template === "workspace"; // only the workspace is copied off the card (machine.js saveSnap)
-const ended = (m) => { const r = m.endReason || ""; return /stopped by owner/.test(r) ? "Machine stopped." : /charge ran out/.test(r) ? "Your charge ran out, so the machine stopped." + (kept(m) ? " Your workspace is saved." : "") : /quiet|idle/.test(r) ? "Nobody was using it, so your machine stopped by itself." : `Your machine stopped: ${r}. What you didn't use is still yours.`; };
+const ended = (m) => { const r = m.endReason || ""; return m.free ? "Your card didn't wake up. That's on us, and it cost you nothing. Try again, or pick another card." : /stopped by owner/.test(r) ? "Machine stopped." : /charge ran out/.test(r) ? "Your charge ran out, so the machine stopped." + (kept(m) ? " Your workspace is saved." : "") : /quiet|idle/.test(r) ? "Nobody was using it, so your machine stopped by itself." : `Your machine stopped: ${r}. What you didn't use is still yours.`; };
 function renderMachine(m, me) {
   $("#idleL").hidden = m.template !== "workspace" || m.status !== "running";
   if (document.activeElement !== $("#idleSel")) $("#idleSel").value = m.idleMin || "";
@@ -442,7 +442,9 @@ $("#idleSel").addEventListener("change", async (e) => {
   refresh();
 });
 $("#stopBtn").addEventListener("click", async () => {
-  if (!(await ask({ title: "Stop your machine?", text: (new Date(S.me.machine.leastUntil || 0) > Date.now() ? `The cloud rents for ${S.me.cards[S.me.machine.card].leastMin} minutes at least, so stopping now costs as much as stopping in ${Math.ceil((new Date(S.me.machine.leastUntil) - Date.now()) / 60000)} min. ` : "") + (kept(S.me.machine) ? "Unused charge stays yours. Your chats and files are saved." : "Unused charge stays yours. Nothing on this machine is kept, so copy your work off first."), yes: "Stop it" }))) return;
+  if (S.me.machine.billing === false) await refresh(); // the cloud may have started billing since the last look
+  if (!["starting", "booting", "running"].includes(S.me?.machine?.status)) return;
+  if (!(await ask({ title: "Stop your machine?", text: (S.me.machine.billing === false ? "The cloud doesn't bill this card yet, so stopping now costs nothing. " : new Date(S.me.machine.leastUntil || 0) > Date.now() ? `The cloud rents for ${S.me.cards[S.me.machine.card].leastMin} minutes at least, so stopping now costs as much as stopping in ${Math.ceil((new Date(S.me.machine.leastUntil) - Date.now()) / 60000)} min. ` : "") + (kept(S.me.machine) ? "Unused charge stays yours. Your chats and files are saved." : "Unused charge stays yours. Nothing on this machine is kept, so copy your work off first."), yes: "Stop it" }))) return;
   try { await call("/api/machine/stop", { method: "POST" }); toast("Machine stopped."); } catch (e) { toast(e.message); }
   await refresh();
 });

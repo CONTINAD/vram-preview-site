@@ -69,7 +69,7 @@ function render() {
   $("#gvNone").textContent = !G.me?.live ? "Charge starts when the coin is live. You can give some of it away from then on." : G.me?.machine && ["starting", "booting", "running"].includes(G.me.machine.status) && G.me.chargeSeconds - d.bought >= least * 60 ? "Your card needs the charge you have left. Stop it, or wait for more." : d.bought > 900 ? "You only have hours you bought. Those stay with your wallet." : `You need at least ${least} minutes of charge to give some away.`;
   amount();
   $("#gvH2").hidden = !d.gifts.some((g) => g.state !== "back"); $$("#gvQ button").forEach((b) => (b.hidden = !can || +b.dataset.m > most));
-  paint($("#gvList"), d.gifts.filter((g) => g.state !== "back").map((g) => `<li><div class="kl-t"><b>${time(g.seconds)}</b><small>${esc(STATE[g.state](g))}</small></div>${g.state === "open" ? `<button type="button" class="btn line sm" data-copy="${esc(url(g))}" aria-label="Copy link for ${time(g.seconds)}">Copy link</button><button type="button" class="btn line sm" data-back="${g.id}" aria-label="Take back ${time(g.seconds)}">Take back</button>` : ""}</li>`).join(""));
+  paint($("#gvList"), d.gifts.filter((g) => g.state !== "back").map((g) => `<li><div class="kl-t"><b>${time(g.seconds)}</b><small>${esc(STATE[g.state](g))}</small></div>${g.state === "open" ? `${g.code ? `<button type="button" class="btn line sm" data-copy="${esc(url(g))}" aria-label="Copy link for ${time(g.seconds)}">Copy link</button>` : ""}<button type="button" class="btn line sm" data-back="${g.id}" aria-label="Take back ${time(g.seconds)}">Take back</button>` : ""}</li>`).join(""));
 }
 function amount() {
   const r = $("#gvAmt"), m = +r.value; $("#gvBig").textContent = time(m * 60);
