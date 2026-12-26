@@ -226,7 +226,7 @@ function renderMe(me) {
   renderModels(me); tplAvail(me);
   const c = me.cards[S.card], enough = usable(c, S.card) && c.hours * 60 >= need(c);
   const m = me.machine, active = m && ["starting", "booting", "running"].includes(m.status), waking = active && m.status !== "running";
-  S.boot = waking ? m : null;
+  S.boot = waking && !m.stopping ? m : null;
   $("#yc").toggleAttribute("data-wake", !!waking); $("#mach").hidden = !active || waking;
   renderCard(me, c, enough, waking ? m : null, active);
   if (active && !waking) renderMachine(m, me); else if (m && m.status === "ended" && S.lastStatus && S.lastStatus !== "ended") toast(ended(m));
@@ -234,11 +234,11 @@ function renderMe(me) {
   S.lastStatus = m?.status;
   const ready = active && m.template === "workspace" && m.status === "running";
   $("#msg").disabled = !ready; sendBtn(ready);
-  $("#msg").placeholder = ready ? "Ask your machine anything…" : active && m.template === "workspace" ? "Your machine is starting…" : "Start your machine to talk to it";
+  $("#msg").placeholder = ready ? "Ask your machine anything…" : active && !m.stopping && m.template === "workspace" ? "Your machine is starting…" : "Start your machine to talk to it";
   $("#modelName").textContent = active && m.model ? modelLabel(me, m.model) : "";
   $("#ws").classList.toggle("off", !ready);
   const eb = $("#empty b");
-  if (eb) eb.textContent = ready ? "Your machine is ready." : active && m.template === "workspace" ? "Your machine is starting. The model takes a few minutes to load." : "Start your machine to talk to it.";
+  if (eb) eb.textContent = ready ? "Your machine is ready." : active && !m.stopping && m.template === "workspace" ? "Your machine is starting. The model takes a few minutes to load." : "Start your machine to talk to it.";
 }
 
 const need = (c) => c.startMin || 15; // minutes of charge a start takes on this card, from the engine
@@ -247,36 +247,36 @@ const nextMin = (me) => (me.nextChargeAt ? Math.max(1, Math.round((new Date(me.n
 /* the card: off, or waking up. One object: the same picture, the same place, and the chips on it say what is going on */
 function renderCard(me, c, enough, m, active) {
   const i = m ? m.card : S.card, card = me.cards[i], tpl = m ? m.template : S.tpl, mins = c.hours * 60, last = me.machine?.status === "ended" ? me.machine : null, st = me.storage || {};
-  const out = !!last && /charge ran out/.test(last.endReason || ""), saved = st.snapFiles > 0, closed = !me.machinesOn;
+  const out = !!last && /charge ran out/.test(last.endReason || ""), saved = st.snapFiles > 0, closed = !me.machinesOn, going = !!m?.stopping; // going: Stop was pressed, and the cloud is still setting the card up
   setCard($("#ycCard"), i, !!m); mark(i);
   // the words on the left
-  $("#ycH").textContent = m ? "Your card is waking up." : !enough ? (mins >= 1 ? "Not enough to start yet." : out ? "Your charge ran out." : me.tier < 0 ? "Get a card of your own." : "Your card is waiting for charge.") : saved ? "Your workspace is saved." : "Your card is off.";
+  $("#ycH").textContent = going ? "Your card is going off." : m ? "Your card is waking up." : !enough ? (mins >= 1 ? "Not enough to start yet." : out ? "Your charge ran out." : me.tier < 0 ? "Get a card of your own." : "Your card is waiting for charge.") : saved ? "Your workspace is saved." : "Your card is off.";
   const inMin = c.hours < 1; // under an hour it counts in minutes
   { const h = inMin ? Math.floor(mins) : c.hours, d = inMin || h >= 100 ? 0 : 1; num($("#chH"), +h.toFixed(d), fixed(d)); }
-  const words = m ? "" : enough ? "" : mins >= 1 ? `Under ${need(c)} min` : "";
+  const words = going ? "Stopping" : m || enough ? "" : mins >= 1 ? `Under ${need(c)} min` : "";
   $("#chH").hidden = !!m || !enough; $("#ycW").hidden = !m && !words; $("#ycN").hidden = !m && !enough && !words;
-  if (m) { wakeClock(); } else $("#ycW").textContent = words;
+  if (m && !going) { wakeClock(); } else $("#ycW").textContent = words;
   $("#ycN").classList.toggle("words", !!words);
   const soon = me.held >= me.minHold && me.live ? `The next charge lands in ${nextMin(me)} min` : "";
-  $("#chUnit").textContent = m ? `since you pressed start.${m.readyIn ? ` Usually ready in ${m.readyIn}.` : ""} You can close the page, it carries on.` : enough ? `${inMin ? "minutes" : "hours"} on ${me.tier < 0 ? "the" : "your"} ${c.vram} card` : mins >= 1 ? `left on the ${c.vram} card, and a start needs ${need(c)}. ${soon ? `${soon}.` : ""}` : me.tier < 0 ? "Buy hours below. They run on the 24 GB card, and you don't have to hold anything." : soon ? `${soon}, or buy hours now.` : "Buy hours to start it again.";
+  $("#chUnit").textContent = going ? "It takes a minute or two. You can close the page." : m ? `since you pressed start.${m.readyIn ? ` Usually ready in ${m.readyIn}.` : ""} You can close the page, it carries on.` : enough ? `${inMin ? "minutes" : "hours"} on ${me.tier < 0 ? "the" : "your"} ${c.vram} card` : mins >= 1 ? `left on the ${c.vram} card. A start needs ${need(c)}, so ${Math.ceil(need(c) - mins)} more. ${soon ? `${soon}.` : ""}` : me.tier < 0 ? "Buy hours below. They run on the 24 GB card, and you don't have to hold anything." : soon ? `${soon}, or buy hours now.` : "Buy hours to start it again.";
   // what is kept from last time
   $("#resume").hidden = !last || !!m || !(saved || st.bytes > 0);
   $("#rsP").textContent = saved ? `${st.snapFiles} ${st.snapFiles === 1 ? "file" : "files"} from /work, saved ${ago(st.snapAt)}, along with your chats. ${enough ? "It picks up where you left off." : ""}` : "Your chats and files are kept.";
   $("#rsDl").hidden = !saved;
   // one button
-  const b = $("#startBtn"); b.hidden = !!m; $("#wakeStop").hidden = !m; $("#pickBtn").hidden = !!m;
+  const b = $("#startBtn"); b.hidden = !!m; $("#wakeStop").hidden = !m; $("#wakeStop").disabled = going; $("#wakeStop").textContent = going ? "Stopping" : "Stop it"; $("#pickBtn").hidden = !!m;
   const hold = !m && enough && !closed && me.holds?.[tpl]?.[i]; // starts are paused, or this wallet has to wait a little
   b.dataset.buy = !enough && !closed ? "1" : ""; b.disabled = closed || S.starting || !!hold;
   if (!S.starting) b.textContent = closed ? "Opens at launch" : !enough ? "Buy hours" : hold ? (hold.minutes ? `Opens in ${hold.minutes} min` : "Starts are paused") : tpl === "workspace" ? "Start my AI" : "Start my machine";
   $("#startHint").textContent = `${enough ? `Runs about ${hm(c.hours)}` : "Too little charge to start"}${c.ready ? `, ready in ${c.ready}` : ""}.${c.factor > 1 ? ` Spends charge ${c.factor}x as fast as the 24 GB card.` : ""}`;
-  $("#leastP").hidden = !hold && (!m && (!enough || closed) || !c.leastMin); $("#leastP").textContent = hold ? hold.say : m && !m.billing ? "The cloud doesn't bill this card yet. Stopping now costs nothing." : `A running card costs ${c.leastMin} minutes at least, even if you stop sooner. Free if it never wakes up.`;
+  $("#leastP").hidden = !hold && (!m && (!enough || closed) || !c.leastMin); $("#leastP").textContent = hold ? hold.say : going ? `A start costs ${c.leastMin} minutes. The rest of your charge stays yours.` : `A start costs at least ${c.leastMin} minutes, even if you stop sooner. Free if it never wakes up.`;
   if (m || active) fold(null);
   // what is on the card
   const ai = tpl === "workspace", name = { jupyter: "Jupyter", ssh: "SSH" }[tpl] || modelLabel(me, m ? m.model : S.model);
   $("#ycMt").textContent = ai ? "Model on the card" : "On the card"; $("#ycM").textContent = name; $("#ycMs").textContent = ai ? "Chats, reads files, runs code." : tpl === "jupyter" ? "Notebooks with CUDA." : "A bare Linux box.";
-  $("#ycT").textContent = m ? "Waking up" : "Charge on the card"; $("#boot").hidden = !m;
-  if (m) { const s = boot($("#ycChips"), $$("#boot li"), bootNow(m), ai); $("#ycU").textContent = s; if ($("#ycSay").textContent !== s) $("#ycSay").textContent = s; }
-  else { $("#ycSay").textContent = ""; $("#ycU").textContent = `${chips($("#ycChips"), c.hours * 3600)}${enough ? "" : ". Not enough for a start"}`; }
+  $("#ycT").textContent = m && !going ? "Waking up" : "Charge on the card"; $("#boot").hidden = !m || going;
+  if (m && !going) { const s = boot($("#ycChips"), $$("#boot li"), bootNow(m), ai); $("#ycU").textContent = s; if ($("#ycSay").textContent !== s) $("#ycSay").textContent = s; }
+  else { $("#ycSay").textContent = ""; $("#ycU").textContent = `${chips($("#ycChips"), (m ? card : c).hours * 3600)}${m || enough ? "" : ". Not enough for a start"}`; }
 }
 // where the two lines touch each card
 const MARKS = [[77.5, 37.3, 40, 64.4], [81.6, 40.2, 47, 73], [79.4, 38, 40, 58.6], [73, 38, 40, 55.2]];
@@ -400,6 +400,7 @@ function renderMachine(m, me) {
   $("#idleL").hidden = m.template !== "workspace" || m.status !== "running";
   if (document.activeElement !== $("#idleSel")) $("#idleSel").value = m.idleMin || "";
   { const min = me.cards[m.card].hours * 60, low = m.status === "running" && min < 20; $("#mLow").hidden = !low; if (low) paint($("#mLow"), `About ${Math.max(1, Math.round(min))} min of charge left. ${kept(m) ? "Then it saves your work and stops." : "Then it stops, and nothing on it is kept. Copy your work off first."} <a href="#buy">Buy hours</a>`); }
+  $("#stopBtn").disabled = !!m.stopping; $("#stopBtn").textContent = m.stopping ? "Stopping" : "Stop machine";
   $("#machName").textContent = m.cardName; setCard($("#machCard"), m.card, true);
   chips($("#mChips"), me.cards[m.card].hours * 3600);
   $("#mGpu").textContent = m.gpu || "-";
@@ -443,10 +444,9 @@ $("#idleSel").addEventListener("change", async (e) => {
   refresh();
 });
 $("#stopBtn").addEventListener("click", async () => {
-  if (S.me.machine.billing === false) await refresh(); // the cloud may have started billing since the last look
   if (!["starting", "booting", "running"].includes(S.me?.machine?.status)) return;
-  if (!(await ask({ title: "Stop your machine?", text: (S.me.machine.billing === false ? "The cloud doesn't bill this card yet, so stopping now costs nothing. " + (S.me.machine.waitAfter ? `The next start then waits ${S.me.machine.waitAfter} minutes. ` : "") : new Date(S.me.machine.leastUntil || 0) > Date.now() ? `The cloud rents for ${S.me.cards[S.me.machine.card].leastMin} minutes at least, so stopping now costs as much as stopping in ${Math.ceil((new Date(S.me.machine.leastUntil) - Date.now()) / 60000)} min. ` : "") + (kept(S.me.machine) ? "Unused charge stays yours. Your chats and files are saved." : "Unused charge stays yours. Nothing on this machine is kept, so copy your work off first."), yes: "Stop it" }))) return;
-  try { await call("/api/machine/stop", { method: "POST" }); toast("Machine stopped."); } catch (e) { toast(e.message); }
+  if (!(await ask({ title: "Stop your machine?", text: (new Date(S.me.machine.leastUntil || 0) > Date.now() ? `A start costs ${S.me.cards[S.me.machine.card].leastMin} minutes, so stopping now costs as much as stopping in ${Math.ceil((new Date(S.me.machine.leastUntil) - Date.now()) / 60000)} min. ` : "") + (kept(S.me.machine) ? "Unused charge stays yours. Your chats and files are saved." : "Unused charge stays yours. Nothing on this machine is kept, so copy your work off first."), yes: "Stop it" }))) return;
+  try { const { machine: m } = await call("/api/machine/stop", { method: "POST" }); if (!m?.stopping) toast("Machine stopped."); } catch (e) { toast(e.message); }
   await refresh();
 });
 
