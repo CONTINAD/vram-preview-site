@@ -269,7 +269,7 @@ function renderCard(me, c, enough, m, active) {
   b.dataset.buy = !enough && !closed ? "1" : ""; b.disabled = closed || S.starting || !!hold;
   if (!S.starting) b.textContent = closed ? "Opens at launch" : !enough ? "Buy hours" : hold ? (hold.minutes ? `Opens in ${hold.minutes} min` : "Starts are paused") : tpl === "workspace" ? "Start my AI" : "Start my machine";
   $("#startHint").textContent = `${enough ? `Runs about ${hm(c.hours)}` : "Too little charge to start"}${c.ready ? `, ready in ${c.ready}` : ""}.${c.factor > 1 ? ` Spends charge ${c.factor}x as fast as the 24 GB card.` : ""}`;
-  $("#leastP").hidden = !hold && (!m && (!enough || closed) || !c.leastMin); $("#leastP").textContent = hold ? hold.say : going ? `A start costs ${c.leastMin} minutes. The rest of your charge stays yours.` : `A start costs at least ${c.leastMin} minutes, even if you stop sooner. Free if it never wakes up.`;
+  $("#leastP").hidden = !hold && (!m && (!enough || closed) || !c.leastMin); $("#leastP").textContent = hold ? hold.say : going ? `This start costs ${c.leastMin} minutes, or nothing if the card never got to run.` : `A start costs at least ${c.leastMin} minutes, even if you stop sooner. Free if it never wakes up.`;
   if (m || active) fold(null);
   // what is on the card
   const ai = tpl === "workspace", name = { jupyter: "Jupyter", ssh: "SSH" }[tpl] || modelLabel(me, m ? m.model : S.model);
